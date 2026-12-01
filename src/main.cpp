@@ -1,11 +1,17 @@
 #include <Arduino.h>
 #include <ConectividadeESP32.h>
+#include <ArduinoJson.h>
 
 void iniciarConexao ();
 void aoSalvarPortal(const String & ssid);
 void aoConectarWiFi();
 void aoDesconectarWiFi();
 void verificarBotao();
+void aoConectarMQTT();
+void aoDesconectarMQTT();
+void enviarTelemetria();
+void aoReceberMensagemMQTT(const char* topico, const String mensagem);
+void confirmarRecebimentoMensagem(const char* id, bool ok, const String& texto);
 
 // --- Portal ---
 #define NOME_PORTAL "Portal_Pinatti"       // Nome da rede para configurar o WiFi
@@ -17,6 +23,21 @@ const uint32_t TEMPO_PORTAL_SEG = 120;     // Portal aberto pelo botão fecha ap
 #define BROKER "test.mosquitto.org"
 #define PORTA_BROKER 1883
 #define CLIENT_ID "esp32-brunoP-93284685"
+#define BASE_TOPICO "senai134/brunoP"
+const uint32_t INTERVALO_ENVIO_MS = 5000;
+
+// --- Tópicos Globais ---
+const char* TOPICO_PUB[] = {
+  BASE_TOPICO "/telemetria", //* indice 0 -> envia os dados
+  BASE_TOPICO "/resposta"    //* indice 1 -> confirma o comando
+};
+
+const char* TOPICO_SUB[] = {
+  BASE_TOPICO "/comando"     //* indice 0 -> recebe o comando
+};
+
+//* Informa a biblioteca sobre onde estao os topicos e suas quantidades
+ConfigTopicos topicos = {TOPICO_PUB, 2, TOPICO_SUB, 1};
 
 // --- HardWare ---
 const int PINO_BOOT = 0;
@@ -33,6 +54,13 @@ void loop()
 {
   conectividade.update();
   verificarBotao();
+
+  static uint32_t ultimoEnvio = 0;
+  if(millis() - ultimoEnvio > INTERVALO_ENVIO_MS)
+  {
+    ultimoEnvio = millis();
+    enviarTelemetria();
+  } 
 }
 
 void iniciarConexao ()
@@ -55,8 +83,19 @@ void iniciarConexao ()
   // Registra a função chamada quando a conexão que existia cai
   conectividade.registrarCallbackWiFiDesconectado(aoDesconectarWiFi);
 
+  // Registra a função chamada quando o MQTT é conectado
+  conectividade.registrarCallbackMQTTConectado(aoConectarMQTT);
+
+  // Registra a função chamada quando o MQTT é desconectado
+  conectividade.registrarCallbackMQTTDesconectado(aoDesconectarMQTT);
+
+  conectividade.configurarStatus(BASE_TOPICO "/status");
+
+  conectividade.registrarCallbackMensagem(aoReceberMensagemMQTT);
+
   // Função que dá a partida na conexão. Ela só liga o WiFi. E precisa do parametro qual rede usar
-  conectividade.beginSomenteWiFi(WIFI_SALVO);
+  conectividade.beginSimples(WIFI_SALVO, {BROKER, PORTA_BROKER, CLIENT_ID, "", ""}, topicos);
+                                                                  //! USUARIO, SENHA
 }
 
 void aoSalvarPortal(const String & ssid)
@@ -101,4 +140,37 @@ void verificarBotao()
       return;
 
     conectividade.iniciarPortalConfiguracao(NOME_PORTAL, SENHA_PORTAL, TEMPO_PORTAL_SEG);
+}
+
+void aoConectarMQTT()
+{
+  Serial.printf("Conectado ao broker %s:%d como %s\n\r", BROKER, PORTA_BROKER, CLIENT_ID);
+}
+
+void aoDesconectarMQTT()
+{
+  Serial.println("Broker desconectado - as mensagens vão ser salvas em fila\n\r");
+}
+
+void enviarTelemetria()
+{
+  static uint16_t sequencia = 0;
+
+  JsonDocument doc;
+  doc["dispositivo"] = CLIENT_ID;
+  doc["seq"] = sequencia ++;
+  doc["temp"] = 35.4;
+  doc["rssi"] = WiFi.RSSI(); //* Sinal da rede WiFi do ESP32
+  doc["timestamp"] = millis()/1000;
+
+  String json;
+  serializeJson(doc, json);
+
+  bool enviou = conectividade.publicar(0, json); //* publica no topico do indice 0
+  Serial.printf("Telemetria %s: %s\n\r", enviou ? "enviada" : "na fila", json.c_str());
+}
+
+void aoReceberMensagemMQTT(const char* topico, const String& mensagem)
+{
+  Serial.printf("Recebido em %s: %s\n\r", topico, mensagem.c_str());
 }
