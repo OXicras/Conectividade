@@ -61,7 +61,7 @@ void iniciarConexao ()
 
 void aoSalvarPortal(const String & ssid)
 {
-  Serial.printf("Rede selecionada: %s\n\r", ssid);
+  Serial.printf("Rede selecionada: %s\n\r", ssid.c_str());
 }
 
 void aoConectarWiFi()
@@ -76,24 +76,29 @@ void aoDesconectarWiFi()
 
 void verificarBotao()
 {
-  static uint32_t ultimoTempo = 0;
-  if (digitalRead(PINO_BOOT) == LOW)
-  {
-    if (ultimoTempo == 0) ultimoTempo = millis();
+    static uint32_t tempoInicioAperto_ms = 0;
+    bool estadoBotaoBoot = digitalRead(PINO_BOOT);
 
-    if (!conectividade.portalAtivo()) 
+    //* Guarda 1: botão solto zera a contagem e sai
+    if(estadoBotaoBoot == HIGH)
     {
-      ultimoTempo = 0;
+      tempoInicioAperto_ms = 0;
       return;
     }
 
-    if (millis() - ultimoTempo > TEMPO_BOTAO_ABRIR_PORTAL_MS)
+    if (tempoInicioAperto_ms == 0)
     {
-      conectividade.iniciarPortalConfiguracao(NOME_PORTAL, SENHA_PORTAL, TEMPO_PORTAL_SEG);
+      tempoInicioAperto_ms = millis();
     }
-    else
-    {
-      ultimoTempo = 0;
-    }
-  }
+
+    //* Guarda 2: ainda não deu o tempo necessário para executar a ação
+    uint32_t duracaoAperto = millis() - tempoInicioAperto_ms;
+    if (duracaoAperto < TEMPO_BOTAO_ABRIR_PORTAL_MS)
+      return;
+
+    //* Guarda 3: portal já está aberto
+    if (conectividade.portalAtivo())
+      return;
+
+    conectividade.iniciarPortalConfiguracao(NOME_PORTAL, SENHA_PORTAL, TEMPO_PORTAL_SEG);
 }
