@@ -10,13 +10,14 @@ void verificarBotao();
 void aoConectarMQTT();
 void aoDesconectarMQTT();
 void enviarTelemetria();
-void aoReceberMensagemMQTT(const char* topico, const String mensagem);
+void aoReceberMensagemMQTT(const char*, const String&);
 void confirmarRecebimentoMensagem(const char* id, bool ok, const String& texto);
+time_t tempoAgora_posix();
 
 // --- Portal ---
 #define NOME_PORTAL "Portal_Pinatti"       // Nome da rede para configurar o WiFi
 #define SENHA_PORTAL nullptr               // Ponteiro vazio -> Sem senha
-const uint8_t QNT_FALHAS_ABRIR_PORTAL = 3; // QUantidade de tentativas de conexão para abrir o portal automaticamente
+const uint8_t QNT_FALHAS_ABRIR_PORTAL = 3; // Quantidade de tentativas de conexão para abrir o portal automaticamente
 const uint32_t TEMPO_PORTAL_SEG = 120;     // Portal aberto pelo botão fecha após 2 minutos
 
 // --- Broket MQTT ---
@@ -25,6 +26,11 @@ const uint32_t TEMPO_PORTAL_SEG = 120;     // Portal aberto pelo botão fecha ap
 #define CLIENT_ID "esp32-brunoP-93284685"
 #define BASE_TOPICO "senai134/brunoP"
 const uint32_t INTERVALO_ENVIO_MS = 5000;
+
+// --- Relógio ---
+#define FUSO_HORARIO "<-03>3"
+#define SERVIDOR_NTP_1 "pool.ntp.org"
+#define SERVIDOR_NTP_2 "time.google.com"
 
 // --- Tópicos Globais ---
 const char* TOPICO_PUB[] = {
